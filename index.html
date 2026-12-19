@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Read</title>
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f4ecd8">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Read">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ctext y='26' font-size='26'%3E📖%3C/text%3E%3C/svg%3E">
+<style>
+  :root{--bg:#f4ecd8;--ink:#2b2418;--muted:#7a6c52;--accent:#8a3b1f;--card:#fbf6e8;--line:#dccfae}
+  @media (prefers-color-scheme:dark){:root{--bg:#1c1812;--ink:#e8dcc0;--muted:#9a8d72;--accent:#e0915f;--card:#252017;--line:#3a3325}}
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100vh;background:var(--bg);color:var(--ink);font-family:Georgia,"Iowan Old Style",serif;display:flex;justify-content:center;padding:32px 16px}
+  main{width:100%;max-width:440px;text-align:center}
+  h1{font-weight:normal;font-size:1rem;letter-spacing:.25em;text-transform:uppercase;color:var(--muted);margin:0 0 24px}
+  input,button{font:inherit;color:inherit}
+  .field{display:flex;gap:8px;margin:6px 0}
+  input{flex:1;min-width:0;background:transparent;border:0;border-bottom:1px solid var(--line);padding:8px 4px;text-align:center;outline:none}
+  input:focus{border-color:var(--accent)}
+  .ring{position:relative;width:260px;height:260px;margin:28px auto}
+  svg{transform:rotate(-90deg)}
+  circle{fill:none;stroke-width:6}
+  .track{stroke:var(--line)}
+  .bar{stroke:var(--accent);stroke-linecap:round;transition:stroke-dashoffset 1s linear}
+  .time{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+  .time b{font-size:3.4rem;font-weight:normal;font-variant-numeric:tabular-nums}
+  .time span{color:var(--muted);font-style:italic;font-size:.95rem;padding:0 30px}
+  .controls{display:flex;gap:10px;justify-content:center;margin-bottom:8px}
+  button{background:var(--accent);color:var(--bg);border:0;border-radius:99px;padding:10px 26px;cursor:pointer}
+  button.ghost{background:transparent;color:var(--muted);border:1px solid var(--line)}
+  .settings{color:var(--muted);font-size:.85rem;margin:14px 0}
+  .settings input{width:3em;display:inline-block;flex:none}
+  dialog{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:24px;max-width:340px}
+  dialog::backdrop{background:#0006}
+  dialog p{margin:0 0 12px}
+  .log{margin-top:28px;border-top:1px solid var(--line);padding-top:16px;text-align:left;font-size:.9rem}
+  .log h2{font-size:.8rem;letter-spacing:.2em;text-transform:uppercase;color:var(--muted);font-weight:normal;margin:0 0 8px;text-align:center}
+  .log li{display:flex;justify-content:space-between;padding:3px 0;list-style:none}
+  .log ul{padding:0;margin:0}
+  .total{text-align:center;color:var(--accent);margin-bottom:8px}
+  .streak{text-align:center;font-size:1.1rem;margin-bottom:10px}
+  .streak small{display:block;color:var(--muted);font-size:.8rem;font-style:italic}
+  .goalbar{height:6px;border-radius:99px;background:var(--line);overflow:hidden;margin:0 0 8px}
+  .goalbar i{display:block;height:100%;width:100%;transform:scaleX(0);transform-origin:left;background:var(--accent);transition:transform .4s}
+  [hidden]{display:none}
+  button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+  @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+  body.break{--accent:#3f6b4f}
+  @media (prefers-color-scheme:dark){body.break{--accent:#8fc2a0}}
+</style>
+</head>
+<body>
+<main>
+  <h1 id="mode">Reading</h1>
+  <div class="field"><input id="book" placeholder="What are you reading?" aria-label="Book title"></div>
+  <div class="field"><input id="page" type="number" min="0" placeholder="Starting page" aria-label="Starting page"></div>
+
+  <div class="ring">
+    <svg width="260" height="260" viewBox="0 0 260 260">
+      <circle class="track" cx="130" cy="130" r="120"/>
+      <circle class="bar" id="bar" cx="130" cy="130" r="120" stroke-dasharray="754" stroke-dashoffset="0"/>
+    </svg>
+    <div class="time"><b id="clock">25:00</b><span id="hint">Phone away. One book. Just read.</span></div>
+  </div>
+
+  <div class="controls">
+    <button id="go">Start reading</button>
+    <button class="ghost" id="skip">Skip</button>
+  </div>
+  <div class="settings">
+    Read <input id="fMin" type="number" min="1" value="25"> min ·
+    rest <input id="bMin" type="number" min="1" value="5"> min ·
+    goal <input id="goal" type="number" min="0" placeholder="0"> pages/day
+  </div>
+
+  <section class="log">
+    <h2>Today</h2>
+    <div class="streak" id="streak"></div>
+    <div class="goalbar" id="goalbar"><i id="goalfill"></i></div>
+    <div class="total" id="total"></div>
+    <ul id="list"></ul>
+  </section>
+</main>
+
+<dialog id="dlg">
+  <form method="dialog">
+    <p>Session done. Which page are you on now?</p>
+    <div class="field"><input id="endPage" type="number" min="0" placeholder="Current page" autofocus></div>
+    <p><small style="color:var(--muted)">Optional — leave blank to just log the time.</small></p>
+    <button value="ok">Log &amp; rest</button>
+  </form>
+</dialog>
+
+<script>
+const $ = id => document.getElementById(id);
+const C = 2 * Math.PI * 120;
+const store = (() => { try { return JSON.parse(localStorage.readingLog) || {}; } catch { return {}; } })();
+const dayKey = back => {
+  const d = new Date(); d.setDate(d.getDate() - back);
+  return d.toLocaleDateString("sv");
+};
+const todayLog = () => store[dayKey(0)] ||= [];
+let phase = "read", total = 25 * 60, left = total, timer = null, audio = null;
+
+const fmt = s => String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0");
+const save = () => localStorage.readingLog = JSON.stringify(store);
+const esc = s => s.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+
+function render() {
+  $("clock").textContent = fmt(left);
+  $("bar").style.strokeDashoffset = C * (1 - left / total);
+  document.title = (timer || left !== total ? fmt(left) + " · " : "") + (phase === "read" ? "Read" : "Rest");
+  document.body.classList.toggle("break", phase === "rest");
+  $("mode").textContent = phase === "read" ? "Reading" : "Rest your eyes";
+  $("hint").textContent = phase === "read"
+    ? "Phone away. One book. Just read."
+    : "Look far away. Stretch. Don't open another screen.";
+  $("go").textContent = timer ? "Pause" : (left === total ? (phase === "read" ? "Start reading" : "Start rest") : "Resume");
+}
+
+const goal = () => Math.max(0, Math.floor(+$("goal").value || 0));
+const dayPages = d => (store[d] || []).reduce((a, e) => a + (e.pages || 0), 0);
+// With a goal, a day counts when pages >= goal; without one, any session counts.
+const dayMet = d => (store[d] || []).length > 0 && (!goal() || dayPages(d) >= goal());
+
+function streak() {
+  let n = 0, back = dayMet(dayKey(0)) ? 0 : 1;
+  while (dayMet(dayKey(back))) { n++; back++; }
+  return n;
+}
+
+function renderLog() {
+  const log = todayLog();
+  const mins = log.reduce((a, e) => a + e.min, 0);
+  const pages = dayPages(dayKey(0));
+  const g = goal(), s = streak(), met = dayMet(dayKey(0));
+  $("goalbar").hidden = !g;
+  $("goalfill").style.transform = `scaleX(${g ? Math.min(1, pages / g) : 0})`;
+  $("streak").innerHTML = s
+    ? `🔥 ${plural(s, "day")} streak<small>${met ? "Today is counted." : `Read ${g ? plural(g - pages, "more page") + " " : ""}today to keep it.`}</small>`
+    : `No streak yet<small>${g ? `Read ${plural(g, "page")} today to start one.` : "Read today to start one."}</small>`;
+  $("total").textContent = log.length
+    ? `${mins} min read` + (pages || g ? ` · ${pages}${g ? " / " + g : ""} pages` : "")
+    : "Nothing yet — open a book.";
+  $("list").innerHTML = log.map(e =>
+    `<li><span>${e.book ? esc(e.book) : "Untitled"}</span><span>${e.min}m${e.pages ? " · " + e.pages + "p" : ""}</span></li>`).join("");
+}
+
+function setPhase(p) {
+  phase = p;
+  total = left = (p === "read" ? +$("fMin").value || 25 : +$("bMin").value || 5) * 60;
+  render();
+}
+
+function finish() {
+  clearInterval(timer); timer = null;
+  chime();
+  render();
+  if (phase === "read") {
+    $("endPage").value = "";
+    $("dlg").showModal();
+  } else setPhase("read");
+}
+
+// One shared context, created on a user gesture so browsers allow playback.
+function chime() {
+  if (!audio) return;
+  const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime;
+  o.frequency.value = 528; o.connect(g); g.connect(audio.destination);
+  g.gain.setValueAtTime(.15, t); g.gain.exponentialRampToValueAtTime(.001, t + 1.2);
+  o.start(t); o.stop(t + 1.2);
+}
+
+$("dlg").addEventListener("close", () => {
+  const start = parseInt($("page").value), end = parseInt($("endPage").value);
+  const pages = !isNaN(start) && !isNaN(end) && end >= start ? end - start : 0;
+  todayLog().push({ book: $("book").value.trim(), min: Math.round(total / 60), pages });
+  if (!isNaN(end)) { $("page").value = end; localStorage.readingPage = end; }
+  save(); renderLog(); setPhase("rest");
+});
+
+$("go").onclick = () => {
+  if (timer) { clearInterval(timer); timer = null; render(); return; }
+  try { audio ||= new AudioContext(); audio.resume(); } catch {}
+  const endAt = Date.now() + left * 1000;
+  timer = setInterval(() => {
+    left = Math.max(0, Math.round((endAt - Date.now()) / 1000));
+    render();
+    if (left === 0) finish();
+  }, 500);
+  render();
+};
+
+$("skip").onclick = () => {
+  clearInterval(timer); timer = null;
+  setPhase(phase === "read" ? "rest" : "read");
+};
+
+addEventListener("keydown", e => {
+  if (e.code === "Space" && !/INPUT|BUTTON/.test(e.target.tagName)) { e.preventDefault(); $("go").click(); }
+});
+["fMin", "bMin"].forEach(id => $(id).onchange = () => { if (!timer && left === total) setPhase(phase); });
+$("book").value = localStorage.readingBook || "";
+$("page").value = localStorage.readingPage || "";
+$("goal").value = localStorage.readingGoal || "";
+$("goal").oninput = () => { localStorage.readingGoal = $("goal").value; renderLog(); };
+$("book").oninput = () => localStorage.readingBook = $("book").value;
+$("page").oninput = () => localStorage.readingPage = $("page").value;
+renderLog(); render();
+if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js");
+</script>
+</body>
+</html>
